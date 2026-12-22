@@ -10,12 +10,13 @@
 #include "encoder.h"
 #include <math.h>
 #include <string.h> // För memset
+#include "pin_defs.h"
 
-#define LIDAR_INTERRUPT_PIN GPIO_NUM_32
-#define TIMEOUT_MS 10
-#define LIDAR_ENCODER_PIN_A GPIO_NUM_36
-#define LIDAR_ENCODER_PIN_B GPIO_NUM_39
-#define LIDAR_INDEX_PIN GPIO_NUM_35
+// #define LIDAR_INTERRUPT_PIN GPIO_NUM_32
+#define TIMEOUT_MS 100
+// #define LIDAR_ENCODER_PIN_A GPIO_NUM_36
+// #define LIDAR_ENCODER_PIN_B GPIO_NUM_39
+// #define LIDAR_INDEX_PIN GPIO_NUM_35
 
 static const char *TAG = "LIDAR";
 
@@ -215,7 +216,12 @@ void force_i2c_bus_recovery(gpio_num_t scl_pin, gpio_num_t sda_pin) {
 void init_lidar(uint32_t stack_size, uint8_t priority, uint8_t core_id) {
     ESP_LOGI(TAG, "Initializing LIDAR...");
 
-    force_i2c_bus_recovery(GPIO_NUM_22, GPIO_NUM_21); // SCL, SDA
+    // Enable LIDAR
+    gpio_set_direction(LIDAR_ENABLE_PIN, GPIO_MODE_OUTPUT);
+    gpio_set_level(LIDAR_ENABLE_PIN, 1); 
+    vTaskDelay(pdMS_TO_TICKS(50));
+
+    force_i2c_bus_recovery(LIDAR_SCL_PIN, LIDAR_SDA_PIN); // SCL, SDA
 
     // Skapa kön för hela varv-skanningar
     lidar_scan_queue = xQueueCreate(4, sizeof(lidar_scan_t*)); 
@@ -224,8 +230,8 @@ void init_lidar(uint32_t stack_size, uint8_t priority, uint8_t core_id) {
     i2c_master_bus_config_t bus_config = {};
     bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
     bus_config.i2c_port = I2C_NUM_0;
-    bus_config.scl_io_num = GPIO_NUM_22;
-    bus_config.sda_io_num = GPIO_NUM_21;
+    bus_config.scl_io_num = LIDAR_SCL_PIN;
+    bus_config.sda_io_num = LIDAR_SDA_PIN;
     bus_config.glitch_ignore_cnt = 7;
     bus_config.flags.enable_internal_pullup = true;
     ESP_ERROR_CHECK(i2c_new_master_bus(&bus_config, &i2c_bus));
@@ -233,7 +239,8 @@ void init_lidar(uint32_t stack_size, uint8_t priority, uint8_t core_id) {
     i2c_device_config_t dev_config = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = 0x62,
-        .scl_speed_hz = 400000, 
+        // .scl_speed_hz = 400000, 
+        .scl_speed_hz = 100000, 
         .scl_wait_us = 0,
         .flags = {}
     };
@@ -256,10 +263,10 @@ void init_lidar(uint32_t stack_size, uint8_t priority, uint8_t core_id) {
     gpio_isr_handler_add(LIDAR_INTERRUPT_PIN, lidar_measurement_isr_handler, NULL);
 
     // Registrera avbrott för mätgaffeln (Index)
-    gpio_set_direction(LIDAR_INDEX_PIN, GPIO_MODE_INPUT);
-    gpio_set_intr_type(LIDAR_INDEX_PIN, GPIO_INTR_NEGEDGE);
-    gpio_set_pull_mode(LIDAR_INDEX_PIN, GPIO_FLOATING);
-    gpio_isr_handler_add(LIDAR_INDEX_PIN, lidar_index_isr_handler, NULL);
+    gpio_set_direction(OPTICAL_FORK_PIN, GPIO_MODE_INPUT);
+    gpio_set_intr_type(OPTICAL_FORK_PIN, GPIO_INTR_NEGEDGE);
+    gpio_set_pull_mode(OPTICAL_FORK_PIN, GPIO_FLOATING);
+    gpio_isr_handler_add(OPTICAL_FORK_PIN, lidar_index_isr_handler, NULL);
 
     vTaskDelay(pdMS_TO_TICKS(100));
 

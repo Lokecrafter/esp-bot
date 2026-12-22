@@ -4,13 +4,14 @@
 #include "led_strip.h"
 #include "driver/gpio.h"
 #include "neopixel.h"
+#include "pin_defs.h"
 
 static led_strip_handle_t led_strip;
 
 void neopixel_init()
 {
     led_strip_config_t strip_config = {
-        .strip_gpio_num = NEOPIXEL_GPIO,                         
+        .strip_gpio_num = NEOPIXEL_PIN,                         
         .max_leds = NUM_LEDS,                                 
         .led_model = LED_MODEL_WS2812,                        
         .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB, 

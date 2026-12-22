@@ -1,5 +1,6 @@
 #include "Encoder.h"
 #include "esp_log.h"
+#include "pin_defs.h"
 
 static const char *TAG = "encoder";
 

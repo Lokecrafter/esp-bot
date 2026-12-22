@@ -8,23 +8,10 @@
 #include "encoder.h"
 #include "esp_timer.h"
 #include "neopixel.h"
+#include "pin_defs.h"
+#include <math.h>
 
 static const char *TAG = "MAIN";
-
-
-// Arduino pins
-// # define LIDAR_INTRRUPT_PIN A1
-// # define LIDAR_Fork_PIN A2
-// # define LIDAR_ENCODER_PIN_A A4
-// # define LIDAR_ENCODER_PIN_B A5
-// # define MOTOR_A_PIN_A 7
-// # define MOTOR_A_PIN_B 6
-// # define MOTOR_B_PIN_A 4
-// # define MOTOR_B_PIN_B 5
-// # define MOTOR_A_PIN_EN 9
-// # define MOTOR_B_PIN_EN 8
-// # define NEOPIXEL_PIN 10
-
 
 
 
@@ -33,7 +20,7 @@ void test_task(void *pvParameters) {
 
     int64_t start_time = esp_timer_get_time();
     int16_t last_count = 0;
-    Encoder test_encoder = Encoder(GPIO_NUM_39, GPIO_NUM_36, 32*4);
+    Encoder test_encoder = Encoder(LIDAR_ENCODER_PIN_A, LIDAR_ENCODER_PIN_B, 32*4);
 
     // gpio_config_t io_conf = {
     //     .pin_bit_mask = (1ULL << GPIO_NUM_25),      // Select GPIO 2
@@ -75,24 +62,29 @@ void test_task(void *pvParameters) {
 
         float speed = (test_encoder.get_count() - last_count) / time_since_last; // counts per second
         last_count = test_encoder.get_count();
-        const char* fork = (gpio_get_level(GPIO_NUM_25) == 1) ? "yes" : "no";
+        const char* fork = (gpio_get_level(OPTICAL_FORK_PIN) == 1) ? "yes" : "no";
 
         ESP_LOGI(TAG, "Angle: %f deg   Count: %d    Speed: %f   Fork: %s", angle, test_encoder.get_count(), speed, fork);
 
+        // Clear all colors
         for (int i = 0; i < NUM_LEDS; i++) {
             rgb_data[3*i + 0] = 0;
             rgb_data[3*i + 1] = 0;
             rgb_data[3*i + 2] = 0;
         }
+
+        leading_pixel = NUM_LEDS - 1 - (uint8_t)floorf(NUM_LEDS * angle / 360);
+
         rgb_data[3*leading_pixel + 0] = red;
         rgb_data[3*leading_pixel + 1] = green;
         rgb_data[3*leading_pixel + 2] = blue;
         
         set_leds(rgb_data);
 
-        vTaskDelay(pdMS_TO_TICKS(100));
+        vTaskDelay(pdMS_TO_TICKS(10));
         // leading_pixel++;
-        leading_pixel = leading_pixel % NUM_LEDS;
+        // leading_pixel = leading_pixel % NUM_LEDS;
+        
     }
     // gpio_set_direction(GPIO_NUM_13, GPIO_MODE_INPUT);
     // gpio_set_pull_mode(GPIO_NUM_13, GPIO_FLOATING);
@@ -110,23 +102,23 @@ void test_task(void *pvParameters) {
 
 extern "C" void app_main() {
 
-    init_wifi();
+    // init_wifi();
 
     vTaskDelay(pdMS_TO_TICKS(1000));
 
     init_lidar(4096, 5, 1);
-    websocket_init();
+    // websocket_init();
 
     
     
     
-    // xTaskCreatePinnedToCore(
-    //     &test_task,
-    //     "test_task",
-    //     2048*4,
-    //     NULL,
-    //     0,
-    //     NULL,
-    //     0
-    // );
+    xTaskCreatePinnedToCore(
+        &test_task,
+        "test_task",
+        2048*4,
+        NULL,
+        0,
+        NULL,
+        0
+    );
 }

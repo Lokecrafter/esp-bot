@@ -1,7 +1,6 @@
 # pragma once
 #include <stdio.h>
 
-#define NEOPIXEL_GPIO GPIO_NUM_5
 #define NUM_LEDS   24
 
 void neopixel_init();
