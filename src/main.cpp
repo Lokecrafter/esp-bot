@@ -10,6 +10,8 @@
 #include "neopixel.h"
 #include "pin_defs.h"
 #include <math.h>
+#include "motor.h"
+#include <algorithm>
 
 static const char *TAG = "MAIN";
 
@@ -22,28 +24,28 @@ void test_task(void *pvParameters) {
     int16_t last_count = 0;
     Encoder test_encoder = Encoder(LIDAR_ENCODER_PIN_A, LIDAR_ENCODER_PIN_B, 32*4);
 
-    // gpio_config_t io_conf = {
-    //     .pin_bit_mask = (1ULL << GPIO_NUM_25),      // Select GPIO 2
-    //     .mode = GPIO_MODE_INPUT,            // Set as output
-    //     .pull_up_en = GPIO_PULLUP_DISABLE,  // Disable pull-up
-    //     .pull_down_en = GPIO_PULLDOWN_DISABLE,  // Disable pull-down
-    //     .intr_type = GPIO_INTR_DISABLE             // Disable interrupts
-    // };
+    static Motor lidar_motor;
 
-    // gpio_config(&io_conf);
+    MotorConfig motor_cfg = {
+        .pin_a = LIDAR_MOTOR_PIN_B,
+        .pin_b = LIDAR_MOTOR_PIN_A,
+        .group_id = 1,
+        .resolution_hz = 10000000,
+        .pwm_freq_hz = 1000,
+    };
+
+    esp_err_t err = lidar_motor.init(motor_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "init failed: %s (0x%x)", esp_err_to_name(err), err);
+    }
+
+    err = lidar_motor.set_speed(0.5f);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "set_speed failed: %s (0x%x)", esp_err_to_name(err), err);
+    }
 
 
-    // while (1) {
-    //     const char* fork = (gpio_get_level(GPIO_NUM_25) == 1) ? "yes" : "no";
 
-    //     if (gpio_get_level(GPIO_NUM_25) == 1) {
-    //         vTaskDelay(pdMS_TO_TICKS(1));
-    //     }
-    //     else {
-    //         ESP_LOGI(TAG, "Fork: %s", fork);
-    //         vTaskDelay(pdMS_TO_TICKS(100));
-    //     }
-    // }
     size_t len_data = 3*sizeof(uint8_t)*NUM_LEDS;
 
     uint8_t* rgb_data = (uint8_t*)malloc(len_data);
@@ -55,6 +57,17 @@ void test_task(void *pvParameters) {
 
     neopixel_init();
 
+
+    float Kp = 0.01;
+    float Ki = 1;
+    float Kd = 1;
+
+    float r = 120 * 360/(32*4); // Deg/s
+
+
+
+    float low_pass_speed = 0;
+
     while (1) {
         float angle = test_encoder.get_angle_deg();
         float time_since_last = (float)(esp_timer_get_time() - start_time) / 1000000.0f;
@@ -63,8 +76,8 @@ void test_task(void *pvParameters) {
         float speed = (test_encoder.get_count() - last_count) / time_since_last; // counts per second
         last_count = test_encoder.get_count();
         const char* fork = (gpio_get_level(OPTICAL_FORK_PIN) == 1) ? "yes" : "no";
+        low_pass_speed = 0.75 * low_pass_speed + 0.25*speed;
 
-        ESP_LOGI(TAG, "Angle: %f deg   Count: %d    Speed: %f   Fork: %s", angle, test_encoder.get_count(), speed, fork);
 
         // Clear all colors
         for (int i = 0; i < NUM_LEDS; i++) {
@@ -80,6 +93,19 @@ void test_task(void *pvParameters) {
         rgb_data[3*leading_pixel + 2] = blue;
         
         set_leds(rgb_data);
+
+
+        // PID
+        float e = r - low_pass_speed;
+        float u = Kp * e;
+
+        float u_sat = std::clamp(u, -0.8f, 0.8f);
+
+        // lidar_motor.set_speed(u_sat);
+        lidar_motor.set_speed(angle/360.0f);
+
+        ESP_LOGI(TAG, "Angle: %f deg   Count: %d    LP-Speed: %f   Speed: %f   u: %f   u_sat: %f   Fork: %s", angle, test_encoder.get_count(), low_pass_speed, speed, u, u_sat, fork);
+
 
         vTaskDelay(pdMS_TO_TICKS(10));
         // leading_pixel++;
@@ -106,7 +132,7 @@ extern "C" void app_main() {
 
     vTaskDelay(pdMS_TO_TICKS(1000));
 
-    init_lidar(4096, 5, 1);
+    // init_lidar(4096, 5, 1);
     // websocket_init();
 
     

@@ -108,7 +108,7 @@ void sensor_read_task(void *pvParameters) {
         if (xSemaphoreTake(sensor_sem, pdMS_TO_TICKS(200)) == pdTRUE) {
             uint16_t current_distance = read_distance_measurement();
             
-            float current_angle = std::fmod(90.0f + 360.0f - lidar_encoder.get_angle_deg(), 360.0f);
+            float current_angle = fmodf(90.0f + 360.0f - lidar_encoder.get_angle_deg(), 360.0f);
             
             // Filtrera bort interna robotreflektioner och brus
             if (current_distance <= 12) {

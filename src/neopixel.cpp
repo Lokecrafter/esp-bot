@@ -24,9 +24,9 @@ void neopixel_init()
     led_strip_rmt_config_t rmt_config = {
         .clk_src = RMT_CLK_SRC_DEFAULT,                       
         .resolution_hz = 10000000,                            
-        .mem_block_symbols = 0,                               
+        .mem_block_symbols = 64,                               
         .flags = {
-            .with_dma = false,                                
+            .with_dma = true,                                
         }
     };
 
