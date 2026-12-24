@@ -11,7 +11,7 @@
 #include <math.h>
 #include <string.h> // För memset
 #include "pin_defs.h"
-
+#include <limits.h>
 
 #define TIMEOUT_MS 100
 #define ISR_TIMEOUT_MS 600
@@ -110,22 +110,25 @@ void sensor_read_task(void *pvParameters) {
             float current_angle = fmodf(90.0f + 360.0f + lidar_encoder.get_angle_deg(), 360.0f);
             
             // Filtrera bort interna robotreflektioner och brus
-            if (current_distance <= 12) {
-                continue; 
-            }
+            // if (current_distance <= 12) {
+            //     continue; 
+            // }
 
             int angle_index = (int)(current_angle / (360.0f / ENCODER_STEPS)) % ENCODER_STEPS;
             if (angle_index < 0) angle_index += ENCODER_STEPS;
             // ESP_LOGI(TAG, "Läste avstånd: %d cm, Vinkel-index: %d", current_distance, angle_index);
             // Skriv direkt till den aktuella säkra bufferten
+
+            if (current_write_buffer->valid[angle_index] >= UINT8_MAX) continue; // Only increment valid flags until max of uint8_t
             if (current_write_buffer->valid[angle_index] == 0) {
-                current_write_buffer->distances[angle_index] = current_distance;
-                current_write_buffer->valid[angle_index] = 1;
+                current_write_buffer->distances[angle_index] = current_distance;  
             } else {
                 // Rullande medelvärde om vi läser samma index igen under samma varv
                 uint16_t old_dist = current_write_buffer->distances[angle_index];
                 current_write_buffer->distances[angle_index] = (old_dist + current_distance) / 2;
             }
+            current_write_buffer->valid[angle_index] += 1;
+
         } else {
             read_distance_measurement(); 
         }
