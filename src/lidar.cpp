@@ -12,11 +12,10 @@
 #include <string.h> // För memset
 #include "pin_defs.h"
 
-// #define LIDAR_INTERRUPT_PIN GPIO_NUM_32
+
 #define TIMEOUT_MS 100
-// #define LIDAR_ENCODER_PIN_A GPIO_NUM_36
-// #define LIDAR_ENCODER_PIN_B GPIO_NUM_39
-// #define LIDAR_INDEX_PIN GPIO_NUM_35
+#define ISR_TIMEOUT_MS 600
+
 
 static const char *TAG = "LIDAR";
 
@@ -59,7 +58,7 @@ void IRAM_ATTR lidar_index_isr_handler(void* arg) {
     
     // DEBOUNCE: Om tornet snurrar i t.ex. 5-10 Hz (200-100ms per varv), 
     // kan index-avbrottet inte ske oftare än var 30:e millisekund (30000 us).
-    if (current_time - last_index_time < 30000) {
+    if (current_time - last_index_time < ISR_TIMEOUT_MS*1000) {
         return; // Ignorera falsk trigger/elektrisk studs i mätgaffeln
     }
     last_index_time = current_time;
@@ -108,7 +107,7 @@ void sensor_read_task(void *pvParameters) {
         if (xSemaphoreTake(sensor_sem, pdMS_TO_TICKS(200)) == pdTRUE) {
             uint16_t current_distance = read_distance_measurement();
             
-            float current_angle = fmodf(90.0f + 360.0f - lidar_encoder.get_angle_deg(), 360.0f);
+            float current_angle = fmodf(90.0f + 360.0f + lidar_encoder.get_angle_deg(), 360.0f);
             
             // Filtrera bort interna robotreflektioner och brus
             if (current_distance <= 12) {

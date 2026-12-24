@@ -3,6 +3,7 @@ import websockets
 import struct
 import cv2
 import numpy as np
+import math
 
 PORT = 8765
 ENCODER_STEPS = 128
@@ -10,7 +11,7 @@ EXPECTED_SIZE = (ENCODER_STEPS * 2) + (ENCODER_STEPS * 1) # 384 bytes
 
 WINDOW_SIZE = 800
 CENTER = WINDOW_SIZE // 2
-MAX_DISTANCE_CM = 350  
+MAX_DISTANCE_CM = 100  
 SCALE = (WINDOW_SIZE / 2) / MAX_DISTANCE_CM 
 
 def draw_empty_screen(status_text="Vantar pa ESP32..."):
@@ -21,21 +22,37 @@ def draw_empty_screen(status_text="Vantar pa ESP32..."):
     return img
 
 
-async def send_led_data(websocket):
+async def send_led_data(websocket, closest_angle):
     # Skapa en lista med RGB-värden för 24 lysdioder
     # LED 1: Röd (255,0,0), LED 2: Grön (0,255,0), resten släckta...
     num_leds = 24
     led_data = bytearray(num_leds * 3)
     
-    # Sätt första LED till helröd
-    led_data[0] = 255 # R
-    led_data[1] = 0   # G
-    led_data[2] = 0   # B
+    for i in range(num_leds * 3):
+        led_data[i] = 0
+    
+    # första led 15 grader medurs. Sen går allt medurs
+    
+    
+    # # Sätt första LED till helröd
+    # led_data[0] = 255 # R
+    # led_data[1] = 0   # G
+    # led_data[2] = 0   # B
     
     # Sätt andra LED till helgrön
-    led_data[3] = 0   # R
-    led_data[4] = 255 # G
-    led_data[5] = 0   # B
+    # led_data[3] = 0   # R
+    # led_data[4] = 255 # G
+    # led_data[5] = 0   # B
+    
+    angle_on_ring = ((90 - 360/24) - closest_angle + 720) % 360
+    
+    idx = math.floor(num_leds * angle_on_ring / 360.0)
+    
+    print("Closest angle: ", closest_angle, "   Ring angle: ", angle_on_ring, "   Index: ", idx)
+    
+    led_data[3*idx + 0] = 50 # R
+    led_data[3*idx + 1] = 0   # G
+    led_data[3*idx + 2] = 0   # B
 
     # print("Trying to send lidar data")
     # Skicka som binärdata över websocket
@@ -52,8 +69,6 @@ async def handler(websocket):
                 # Om vi får ett trasigt paket vid omstart, hoppa bara över det
                 # istället för att krascha eller låsa uppläsningen
                 continue
-            
-            await send_led_data(websocket)
             
             format_str = f"<{ENCODER_STEPS}H{ENCODER_STEPS}B"
             unpacked = struct.unpack(format_str, message)
@@ -72,6 +87,9 @@ async def handler(websocket):
             cv2.line(img, (CENTER - 8, CENTER), (CENTER + 8, CENTER), (0, 0, 255), 1)
             cv2.line(img, (CENTER, CENTER - 8), (CENTER, CENTER + 8), (0, 0, 255), 1)
             
+            closest_dist = MAX_DISTANCE_CM
+            closest_angle_deg = 0
+            
             valid_count = 0
             for i in range(ENCODER_STEPS):
                 if valid_flags[i] == 1:
@@ -83,12 +101,20 @@ async def handler(websocket):
                     angle_deg = i * (360.0 / ENCODER_STEPS)
                     angle_rad = np.radians(angle_deg)
                     
+                    if closest_dist > dist:
+                        closest_dist = dist
+                        closest_angle_deg = angle_deg
+                        
                     # Spegelvänd och rättvänd (testa med minus framför sin)
-                    x = int(CENTER - dist * SCALE * np.cos(angle_rad))
+                    x = int(CENTER + dist * SCALE * np.cos(angle_rad))
                     y = int(CENTER - dist * SCALE * np.sin(angle_rad))
                     
                     if 0 <= x < WINDOW_SIZE and 0 <= y < WINDOW_SIZE:
                         cv2.circle(img, (x, y), 3, (0, 255, 0), -1)
+                        cv2.putText(img, f"v: {angle_deg} r: {dist}", (x + 5, y - 5), 
+                                                cv2.FONT_HERSHEY_SIMPLEX, 0.25, (255, 255, 255), 1)
+            
+            await send_led_data(websocket, closest_angle_deg)
             
             cv2.putText(img, f"Punkter: {valid_count}/128", (15, 30), 
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)

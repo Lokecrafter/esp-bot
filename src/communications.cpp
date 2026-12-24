@@ -21,7 +21,7 @@
 #define SSID          "Musteryd"
 #define PASSWORD      "saabsonette"
 // #define WEBSOCKET_SERVER_URL "ws://192.168.0.222:8765"
-#define WEBSOCKET_SERVER_URL "ws://192.168.68.57:8765"
+#define WEBSOCKET_SERVER_URL "ws://192.168.68.53:8765"
 
 static EventGroupHandle_t s_wifi_event_group;
 #define WIFI_CONNECTED_BIT BIT0

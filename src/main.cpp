@@ -10,7 +10,9 @@
 #include "neopixel.h"
 #include "pin_defs.h"
 #include <math.h>
-#include "motor.h"
+// #include "motor.h"
+#include "L293dMotor.h"
+
 #include <algorithm>
 
 static const char *TAG = "MAIN";
@@ -24,25 +26,35 @@ void test_task(void *pvParameters) {
     int16_t last_count = 0;
     Encoder test_encoder = Encoder(LIDAR_ENCODER_PIN_A, LIDAR_ENCODER_PIN_B, 32*4);
 
-    static Motor lidar_motor;
+    // static Motor lidar_motor;
 
-    MotorConfig motor_cfg = {
-        .pin_a = LIDAR_MOTOR_PIN_B,
-        .pin_b = LIDAR_MOTOR_PIN_A,
-        .group_id = 1,
-        .resolution_hz = 10000000,
-        .pwm_freq_hz = 1000,
+    // MotorConfig motor_cfg = {
+    //     .pin_a = LIDAR_MOTOR_PIN_B,
+    //     .pin_b = LIDAR_MOTOR_PIN_A,
+    //     .group_id = 1,
+    //     .resolution_hz = 10000000,
+    //     .pwm_freq_hz = 1000,
+    // };
+
+    static L293dMotor temp_motor;
+    L293dPwmConfig temp_cfg = {
+        .en_pin = LIDAR_MOTOR_PIN_ENABLE,
+        .in1_pin = LIDAR_MOTOR_PIN_A,
+        .in2_pin = LIDAR_MOTOR_PIN_B,
+        .pwm_freq_hz = 20000,
     };
+    temp_motor.init(temp_cfg);
 
-    esp_err_t err = lidar_motor.init(motor_cfg);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "init failed: %s (0x%x)", esp_err_to_name(err), err);
-    }
 
-    err = lidar_motor.set_speed(0.5f);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "set_speed failed: %s (0x%x)", esp_err_to_name(err), err);
-    }
+    // esp_err_t err = lidar_motor.init(motor_cfg);
+    // if (err != ESP_OK) {
+    //     ESP_LOGE(TAG, "init failed: %s (0x%x)", esp_err_to_name(err), err);
+    // }
+
+    // err = lidar_motor.set_speed(0.5f);
+    // if (err != ESP_OK) {
+    //     ESP_LOGE(TAG, "set_speed failed: %s (0x%x)", esp_err_to_name(err), err);
+    // }
 
 
 
@@ -59,10 +71,12 @@ void test_task(void *pvParameters) {
 
 
     float Kp = 0.01;
-    float Ki = 1;
+    float Ki = 0.01;
     float Kd = 1;
 
-    float r = 120 * 360/(32*4); // Deg/s
+    float integral = 0;
+    // float r = 120 * 360/(32*4); // Deg/s
+    float r = 150; // Deg/s
 
 
 
@@ -73,10 +87,10 @@ void test_task(void *pvParameters) {
         float time_since_last = (float)(esp_timer_get_time() - start_time) / 1000000.0f;
         start_time = esp_timer_get_time();
 
-        float speed = (test_encoder.get_count() - last_count) / time_since_last; // counts per second
+        float speed = fabsf((test_encoder.get_count() - last_count) / time_since_last); // counts per second
         last_count = test_encoder.get_count();
         const char* fork = (gpio_get_level(OPTICAL_FORK_PIN) == 1) ? "yes" : "no";
-        low_pass_speed = 0.75 * low_pass_speed + 0.25*speed;
+        low_pass_speed = 0.9 * low_pass_speed + 0.1*speed;
 
 
         // Clear all colors
@@ -97,16 +111,21 @@ void test_task(void *pvParameters) {
 
         // PID
         float e = r - low_pass_speed;
-        float u = Kp * e;
+        float u = Kp * e + Ki * integral;
 
-        float u_sat = std::clamp(u, -0.8f, 0.8f);
+        float u_sat = std::clamp(u, -1.0f, 1.0f);
 
         // lidar_motor.set_speed(u_sat);
-        lidar_motor.set_speed(angle/360.0f);
+        // lidar_motor.set_speed(angle/360.0f);
+        // temp_motor.set_speed(angle/360.0f);
+        temp_motor.set_speed(u_sat);
 
-        ESP_LOGI(TAG, "Angle: %f deg   Count: %d    LP-Speed: %f   Speed: %f   u: %f   u_sat: %f   Fork: %s", angle, test_encoder.get_count(), low_pass_speed, speed, u, u_sat, fork);
+        ESP_LOGI(TAG, "Angle: %.2f deg   Count: %d    LP-Speed: %.2f   Speed: %.2f   u: %.2f   u_sat: %.2f   integral: %.2f   Fork: %s", angle, test_encoder.get_count(), low_pass_speed, speed, u, u_sat, integral, fork);
 
 
+        if (u == u_sat){
+            integral += 0.010 * e;
+        }
         vTaskDelay(pdMS_TO_TICKS(10));
         // leading_pixel++;
         // leading_pixel = leading_pixel % NUM_LEDS;
@@ -128,23 +147,33 @@ void test_task(void *pvParameters) {
 
 extern "C" void app_main() {
 
-    // init_wifi();
+    init_wifi();
 
     vTaskDelay(pdMS_TO_TICKS(1000));
 
-    // init_lidar(4096, 5, 1);
-    // websocket_init();
+    init_lidar(4096, 5, 1);
+    websocket_init();
+
+    static L293dMotor temp_motor;
+    L293dPwmConfig temp_cfg = {
+        .en_pin = LIDAR_MOTOR_PIN_ENABLE,
+        .in1_pin = LIDAR_MOTOR_PIN_A,
+        .in2_pin = LIDAR_MOTOR_PIN_B,
+        .pwm_freq_hz = 20000,
+    };
+    temp_motor.init(temp_cfg);
+    temp_motor.set_speed(1);
 
     
     
     
-    xTaskCreatePinnedToCore(
-        &test_task,
-        "test_task",
-        2048*4,
-        NULL,
-        0,
-        NULL,
-        0
-    );
+    // xTaskCreatePinnedToCore(
+    //     &test_task,
+    //     "test_task",
+    //     2048*4,
+    //     NULL,
+    //     0,
+    //     NULL,
+    //     0
+    // );
 }
