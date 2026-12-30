@@ -4,6 +4,7 @@
 # include <stdint.h>
 # include "freertos/FreeRTOS.h"
 # include "freertos/queue.h"
+# include "encoder.h"
 
 # define LIDAR_PACKET_LENGTH 100
 # define LIDAR_PACKET_QUEUE_MAX_AMOUNT 10
@@ -21,5 +22,5 @@ typedef struct {
 // extern QueueHandle_t lidar_packet_queue;
 extern QueueHandle_t lidar_scan_queue;
 
-void init_lidar(uint32_t stack_size, uint8_t priority, uint8_t core_id);
+void init_lidar(uint32_t stack_size, uint8_t priority, uint8_t core_id, Encoder* encoder);
 # endif // LIDAR_H

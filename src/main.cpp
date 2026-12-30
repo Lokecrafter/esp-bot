@@ -17,6 +17,7 @@
 
 static const char *TAG = "MAIN";
 
+Encoder lidar_encoder = Encoder(LIDAR_ENCODER_PIN_A, LIDAR_ENCODER_PIN_B, 32*4, true);
 
 
 void test_task(void *pvParameters) {
@@ -24,7 +25,7 @@ void test_task(void *pvParameters) {
 
     int64_t start_time = esp_timer_get_time();
     int16_t last_count = 0;
-    Encoder test_encoder = Encoder(LIDAR_ENCODER_PIN_A, LIDAR_ENCODER_PIN_B, 32*4);
+    Encoder test_encoder = Encoder(LIDAR_ENCODER_PIN_A, LIDAR_ENCODER_PIN_B, 32*4, false);
 
     // static Motor lidar_motor;
 
@@ -149,7 +150,7 @@ void motor_speed_task(void *pvParameters) {
 
     int64_t start_time = esp_timer_get_time();
     int16_t last_count = 0;
-    Encoder test_encoder = Encoder(LIDAR_ENCODER_PIN_A, LIDAR_ENCODER_PIN_B, 32*4);
+    
 
     // static Motor lidar_motor;
 
@@ -194,12 +195,12 @@ void motor_speed_task(void *pvParameters) {
     float low_pass_speed = 0;
 
     while (1) {
-        float angle = test_encoder.get_angle_deg();
+        float angle = lidar_encoder.get_angle_deg();
         float time_since_last = (float)(esp_timer_get_time() - start_time) / 1000000.0f;
         start_time = esp_timer_get_time();
 
-        float speed = fabsf((test_encoder.get_count() - last_count) / time_since_last); // counts per second
-        last_count = test_encoder.get_count();
+        float speed = fabsf((lidar_encoder.get_count() - last_count) / time_since_last); // counts per second
+        last_count = lidar_encoder.get_count();
         low_pass_speed = 0.9 * low_pass_speed + 0.1*speed;
 
         // PID
@@ -213,7 +214,7 @@ void motor_speed_task(void *pvParameters) {
         // temp_motor.set_speed(angle/360.0f);
         temp_motor.set_speed(u_sat);
 
-        ESP_LOGI(TAG, "Angle: %.2f deg   Count: %d    LP-Speed: %.2f   Speed: %.2f   u: %.2f   u_sat: %.2f   integral: %.2f", angle, test_encoder.get_count(), low_pass_speed, speed, u, u_sat, integral);
+        // ESP_LOGI(TAG, "Angle: %.2f deg   Count: %d    LP-Speed: %.2f   Speed: %.2f   u: %.2f   u_sat: %.2f   integral: %.2f", angle, test_encoder.get_count(), low_pass_speed, speed, u, u_sat, integral);
 
 
         if (u == u_sat){
@@ -234,8 +235,8 @@ extern "C" void app_main() {
 
     vTaskDelay(pdMS_TO_TICKS(1000));
 
-    init_lidar(4096, 5, 1);
-    websocket_init();
+    // init_lidar(4096, 5, 1, &lidar_encoder);
+    // websocket_init();
 
     static L293dMotor temp_motor;
     L293dPwmConfig temp_cfg = {
@@ -245,16 +246,18 @@ extern "C" void app_main() {
         .pwm_freq_hz = 20000,
     };
 
+    temp_motor.init(temp_cfg);
+    temp_motor.set_speed(1.0f);
     
-    xTaskCreatePinnedToCore(
-        &motor_speed_task,
-        "motor_speed_task",
-        2048*4,
-        NULL,
-        0,
-        NULL,
-        0
-    );
+    // xTaskCreatePinnedToCore(
+    //     &motor_speed_task,
+    //     "motor_speed_task",
+    //     2048*4,
+    //     NULL,
+    //     0,
+    //     NULL,
+    //     0
+    // );
     
     // xTaskCreatePinnedToCore(
     //     &test_task,

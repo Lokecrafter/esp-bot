@@ -23,6 +23,9 @@ static const char *TAG = "LIDAR";
 QueueHandle_t lidar_scan_queue = NULL;
 SemaphoreHandle_t sensor_sem = NULL;
 
+static Encoder* internal_lidar_encoder;
+static bool encoder_has_been_reset = false;
+
 // Dubbelbuffring för varvdata
 static lidar_scan_t scan_buffer_A;
 static lidar_scan_t scan_buffer_B;
@@ -33,7 +36,8 @@ i2c_master_bus_handle_t i2c_bus;
 i2c_master_dev_handle_t lidar_dev;
 uint8_t measurement_counter = 0;
 
-Encoder lidar_encoder = Encoder(LIDAR_ENCODER_PIN_A, LIDAR_ENCODER_PIN_B, 32*4);
+// Encoder lidar_encoder = Encoder(LIDAR_ENCODER_PIN_A, LIDAR_ENCODER_PIN_B, 32*4, true);
+// Encoder lidar_encoder = Encoder(LIDAR_ENCODER_PIN_A, LIDAR_ENCODER_PIN_B, 32*4, true);
 
 // -------------------------------------------------------------------------
 // FORWARD DECLARATIONS (Utan IRAM_ATTR för att undvika sektionskonflikter)
@@ -82,7 +86,10 @@ void IRAM_ATTR lidar_index_isr_handler(void* arg) {
     xQueueSendFromISR(lidar_scan_queue, &finished_buffer, &xHigherPriorityTaskWoken);
     
     // Återställ hårdvaru-encodern via dess publika metod
-    lidar_encoder.clear_count();
+    if (!encoder_has_been_reset){   
+        internal_lidar_encoder->clear_count();
+        encoder_has_been_reset = true;
+    }
 
     if (xHigherPriorityTaskWoken) {
         portYIELD_FROM_ISR();
@@ -107,12 +114,12 @@ void sensor_read_task(void *pvParameters) {
         if (xSemaphoreTake(sensor_sem, pdMS_TO_TICKS(200)) == pdTRUE) {
             uint16_t current_distance = read_distance_measurement();
             
-            float current_angle = fmodf(90.0f + 360.0f + lidar_encoder.get_angle_deg(), 360.0f);
+            float current_angle = fmodf(90.0f + 360.0f + internal_lidar_encoder->get_angle_deg(), 360.0f);
             
             // Filtrera bort interna robotreflektioner och brus
-            // if (current_distance <= 12) {
-            //     continue; 
-            // }
+            if (current_distance <= 2) {
+                continue; 
+            }
 
             int angle_index = (int)(current_angle / (360.0f / ENCODER_STEPS)) % ENCODER_STEPS;
             if (angle_index < 0) angle_index += ENCODER_STEPS;
@@ -215,8 +222,10 @@ void force_i2c_bus_recovery(gpio_num_t scl_pin, gpio_num_t sda_pin) {
     esp_rom_delay_us(100);
     ESP_LOGI("I2C_RECOVERY", "I2C-bussen har återställts manuellt.");
 }
-void init_lidar(uint32_t stack_size, uint8_t priority, uint8_t core_id) {
+void init_lidar(uint32_t stack_size, uint8_t priority, uint8_t core_id, Encoder* encoder) {
     ESP_LOGI(TAG, "Initializing LIDAR...");
+    // Assign encoder
+    internal_lidar_encoder = encoder;
 
     // Enable LIDAR
     gpio_set_direction(LIDAR_ENABLE_PIN, GPIO_MODE_OUTPUT);
